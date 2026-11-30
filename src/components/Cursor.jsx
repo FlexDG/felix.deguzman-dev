@@ -127,7 +127,7 @@ export default function Cursor() {
       setY(y)
     }
 
-    const onScroll = () => {
+    const recheck = () => {
       dirty = true
     }
 
@@ -147,7 +147,8 @@ export default function Cursor() {
     }
 
     window.addEventListener('pointermove', onMove, { passive: true })
-    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
+    window.addEventListener('scroll', recheck, { passive: true, capture: true })
+    window.addEventListener('click', recheck, { passive: true })
     window.addEventListener('pointerdown', press, { passive: true })
     window.addEventListener('pointerup', release, { passive: true })
     window.addEventListener('pointercancel', release, { passive: true })
@@ -159,7 +160,8 @@ export default function Cursor() {
     return () => {
       gsap.ticker.remove(settle)
       window.removeEventListener('pointermove', onMove)
-      window.removeEventListener('scroll', onScroll, { capture: true })
+      window.removeEventListener('scroll', recheck, { capture: true })
+      window.removeEventListener('click', recheck)
       window.removeEventListener('pointerdown', press)
       window.removeEventListener('pointerup', release)
       window.removeEventListener('pointercancel', release)

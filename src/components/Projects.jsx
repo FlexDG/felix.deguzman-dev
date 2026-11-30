@@ -5,6 +5,7 @@ import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Pill } from './Process'
 import Brands from './Brands'
+import ProjectModal from './ProjectModal'
 import { isLowPerf } from '../lib/perf'
 import { getLenis } from '../hooks/useSmoothScroll'
 
@@ -29,6 +30,54 @@ const THUMBS = `${import.meta.env.BASE_URL}images/project_thumbnails/`
 const LOGOS = `${import.meta.env.BASE_URL}images/logo/`
 
 const PROJECTS = [
+  {
+    name: 'ResiboCheck',
+    image: 'resibocheck_mockup.webp',
+    logo: 'resibocheck_logo.webp',
+    tags: ['Python', 'Pydantic', 'Pandas', 'SQLite', 'Claude', '+4'],
+    title: 'Payment proof, checked',
+    body: 'A Telegram bot that reads payment screenshots with AI and checks them against a seller’s own records. Edited amounts and reused receipts are flagged in one reply.',
+    detail: {
+      kind: 'AI Telegram bot',
+      video: {
+        file: 'resibocheck_demo-web.mp4',
+        phone: 'resibocheck_demo-mobile.mp4',
+        poster: 'resibocheck_demo_poster.webp',
+      },
+      stack: [
+        'Python',
+        'Pydantic',
+        'Pandas',
+        'SQLite',
+        'Claude',
+        'Telegram Bot API',
+        'Gemini',
+        'openpyxl',
+        'pytest',
+      ],
+      body: 'Small sellers in the Philippines often take a payment screenshot as proof of payment, and screenshots are easy to edit or send twice. With ResiboCheck, the seller forwards that screenshot to a Telegram bot along with their own transaction history. The bot reads the receipt, looks for the same payment in those records, and answers with a verdict and the evidence behind it.',
+      steps: [
+        {
+          title: 'Read the receipt',
+          body: 'AI vision pulls the reference number, amount, date and sender from the screenshot. Every field is validated, and anything too unclear to read is refused instead of guessed.',
+        },
+        {
+          title: 'Match the records',
+          body: 'The seller’s CSV, Excel file or history screenshot is searched by reference and amount, or by amount and date when no reference is listed. A known reference with a different amount points to an edited screenshot.',
+        },
+        {
+          title: 'Catch reuse',
+          body: 'Each confirmed receipt is fingerprinted in SQLite, so one payment can only confirm one receipt.',
+        },
+        {
+          title: 'Reply with a verdict',
+          body: 'Match, no match, already used or could not read, sent back in one message along with the fields the bot read and any record it found.',
+        },
+      ],
+      outcome:
+        'Sellers get one clear verdict per screenshot, with the evidence beside it, instead of scrolling back through their transaction history.',
+    },
+  },
   {
     name: 'Highland',
     href: 'https://www.highlandproperty.com.au/',
@@ -164,11 +213,11 @@ function Thumb({ file, name }) {
   )
 }
 
-function Card({ project, index }) {
+function Card({ project, index, onOpen }) {
   return (
     <article
       data-pj="card"
-      data-cursor="project"
+      data-cursor={project.href || project.detail ? 'project' : undefined}
       style={{ zIndex: index + 1 }}
       aria-labelledby={`pj-${index}-name`}
       className="absolute inset-x-0 bottom-0 h-[var(--pj-card-h)] overflow-hidden
@@ -243,19 +292,71 @@ function Card({ project, index }) {
         </div>
       </div>
 
-      <a
-        href={project.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${project.name} — ${project.title} (opens in a new tab)`}
-        className="absolute inset-0 z-[2]"
-      />
+      {project.href && (
+        <a
+          href={project.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${project.name} — ${project.title} (opens in a new tab)`}
+          className="absolute inset-0 z-[2]"
+        />
+      )}
+
+      {!project.href && project.detail && (
+        <button
+          type="button"
+          onClick={() => onOpen(project)}
+          aria-haspopup="dialog"
+          aria-label={`${project.name} — ${project.title} (opens project details)`}
+          className="absolute inset-0 z-[2] cursor-pointer"
+        />
+      )}
     </article>
   )
 }
 
+function bringIntoView(root, k) {
+  const stage = root?.querySelector('[data-pj="stage"]')
+  const cards = root?.querySelectorAll('[data-pj="card"]')
+  if (!stage || !cards?.[k]) return
+
+  const view = window.innerHeight
+  const pinned = getComputedStyle(cards[k]).position === 'absolute'
+  const box = (pinned ? stage : cards[k]).getBoundingClientRect()
+  if (box.top < view && box.bottom > 0) return
+
+  const inset = pinned
+    ? (k / (cards.length - 1)) * (box.height - view) + 1
+    : Math.min(view * 0.1, 90) * -1
+  const y = Math.max(0, box.top + window.scrollY + inset)
+
+  const lenis = getLenis()
+  if (lenis) lenis.scrollTo(y, { immediate: true, force: true })
+  else window.scrollTo(0, y)
+  ScrollTrigger.update()
+  window.dispatchEvent(new Event('nav:jump'))
+}
+
 export default function Projects() {
   const rootRef = useRef(null)
+  const heldRef = useRef(false)
+
+  const [shown, setShown] = useState(null)
+  const [open, setOpen] = useState(false)
+
+  const openDetail = (project) => {
+    setShown(project)
+    setOpen(true)
+  }
+
+  const closeDetail = () => {
+    setOpen(false)
+    bringIntoView(rootRef.current, PROJECTS.indexOf(shown))
+  }
+
+  useEffect(() => {
+    heldRef.current = shown !== null
+  }, [shown])
 
   useEffect(() => {
     const root = rootRef.current
@@ -470,6 +571,8 @@ export default function Projects() {
           }
           if (abs > peakAbs) peakAbs = abs
 
+          if (heldRef.current) return
+
           if (!engaged) {
             if (!driver.isActive || dir === escape) return
             engage()
@@ -498,13 +601,14 @@ export default function Projects() {
 
 
         const onTouchStart = (event) => {
+          if (heldRef.current) return
           touching = event.touches.length === 1
           handing = false
           if (touching) anchorY = event.touches[0].clientY
         }
 
         const onTouchMove = (event) => {
-          if (!touching || event.touches.length !== 1) return
+          if (heldRef.current || !touching || event.touches.length !== 1) return
 
           const y = event.touches[0].clientY
           const travel = anchorY - y
@@ -542,11 +646,12 @@ export default function Projects() {
         const onTouchEnd = () => {
           touching = false
           handing = false
-          if (engaged) settle()
+          if (engaged && !heldRef.current) settle()
         }
 
         const onKey = (event) => {
-          if (!engaged || event.metaKey || event.ctrlKey || event.altKey) return
+          if (!engaged || heldRef.current) return
+          if (event.metaKey || event.ctrlKey || event.altKey) return
           if (/^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName || '')) return
 
           if (event.key === 'Home' || event.key === 'End') {
@@ -714,12 +819,21 @@ export default function Projects() {
                          top-[calc(-1*var(--pj-stack-lift))]"
             >
               {PROJECTS.map((project, i) => (
-                <Card key={project.name} project={project} index={i} />
+                <Card key={project.name} project={project} index={i} onOpen={openDetail} />
               ))}
             </div>
           </div>
         </div>
       </div>
+
+      {shown && (
+        <ProjectModal
+          project={shown}
+          open={open}
+          onClose={closeDetail}
+          onClosed={() => setShown(null)}
+        />
+      )}
     </section>
   )
 }

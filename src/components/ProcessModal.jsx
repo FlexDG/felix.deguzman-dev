@@ -1,9 +1,9 @@
 // Process section modal
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import gsap from 'gsap'
-import { getLenis } from '../hooks/useSmoothScroll'
+import { reduced, useModal } from '../hooks/useModal'
 
 const SHOTS = `${import.meta.env.BASE_URL}images/process_images/modal/`
 
@@ -55,13 +55,13 @@ function Chevron({ back = false }) {
   )
 }
 
-function Cross() {
+export function Cross() {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={1.9}
       strokeLinecap="round"
       aria-hidden="true"
     >
@@ -69,8 +69,6 @@ function Cross() {
     </svg>
   )
 }
-
-const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export default function ProcessModal({ panel, open, onPanel, onClose, onClosed }) {
   const [active, setActive] = useState(0)
@@ -84,98 +82,9 @@ export default function ProcessModal({ panel, open, onPanel, onClose, onClosed }
   const cardRef = useRef(null)
   const paintedRef = useRef(panel)
 
-  const onClosedRef = useRef(onClosed)
-  useEffect(() => {
-    onClosedRef.current = onClosed
-  }, [onClosed])
-
   const data = PANELS[panel]
 
-  useLayoutEffect(() => {
-    const overlay = overlayRef.current
-    const shell = shellRef.current
-    if (!overlay || !shell) return undefined
-
-    const calm = reduced()
-    gsap.killTweensOf([overlay, shell])
-
-    if (open) {
-      gsap.fromTo(
-        overlay,
-        { opacity: 0 },
-        { opacity: 1, duration: calm ? 0 : 0.35, ease: 'power2.out' },
-      )
-      gsap.fromTo(
-        shell,
-        { opacity: 0, y: calm ? 0 : 26, scale: calm ? 1 : 0.985 },
-        { opacity: 1, y: 0, scale: 1, duration: calm ? 0 : 0.55, ease: 'power3.out' },
-      )
-      return undefined
-    }
-
-    const out = gsap.timeline({ onComplete: () => onClosedRef.current?.() })
-    out
-      .to(
-        shell,
-        {
-          opacity: 0,
-          y: calm ? 0 : 14,
-          scale: calm ? 1 : 0.99,
-          duration: calm ? 0 : 0.26,
-          ease: 'power2.in',
-        },
-        0,
-      )
-      .to(overlay, { opacity: 0, duration: calm ? 0 : 0.3, ease: 'power2.in' }, calm ? 0 : 0.04)
-    return () => out.kill()
-  }, [open])
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-scroll-locked', '')
-    getLenis()?.stop()
-    return () => {
-      document.documentElement.removeAttribute('data-scroll-locked')
-      getLenis()?.start()
-    }
-  }, [])
-
-  useEffect(() => {
-    const previous = document.activeElement
-    closeRef.current?.focus({ preventScroll: true })
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onClose()
-        return
-      }
-      if (e.key !== 'Tab') return
-      const shell = shellRef.current
-      if (!shell) return
-      const items = [...shell.querySelectorAll('button:not([disabled]), [href]')].filter(
-        (el) => el.offsetParent !== null,
-      )
-      if (!items.length) return
-      const first = items[0]
-      const last = items[items.length - 1]
-      const here = document.activeElement
-      const inside = shell.contains(here)
-      if (e.shiftKey && (here === first || !inside)) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && (here === last || !inside)) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
+  useModal({ open, overlayRef, shellRef, focusRef: closeRef, onClose, onClosed })
 
   useEffect(() => {
     const frame = frameRef.current
